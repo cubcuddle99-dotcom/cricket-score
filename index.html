@@ -10,11 +10,12 @@ body.screen{background:transparent}.screen main{display:none}.screen #tv{backgro
 .row{display:flex;justify-content:space-between;align-items:center;gap:1cqw}.row>span{padding:.6cqw 1.2cqw;white-space:nowrap}
 #score{background:#f2b705;font-size:3.6cqw}#team{background:#0b5d56;color:#fff}
 #ban{position:absolute;left:0;right:0;top:35%;text-align:center;font-size:10cqw;font-weight:700;background:#b3163f;display:none}
-.g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+[hidden]{display:none!important}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
 button,input{font:700 17px inherit;padding:12px 6px;border:0;border-radius:6px;min-width:0}
 button{background:#e8f1ef;color:#10202b}.b{background:#f2b705}.o{background:#b3163f;color:#fff}
 label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0}label input{width:60%}
 #msg{color:#f2b705}
+.locked main>:not(#login):not(#msg){display:none!important}
 #bats b{display:inline-block;padding:0 1cqw;margin-right:1cqw;font-size:3cqw;background:#e8f1ef}#bats b.on{background:#f2b705}
 .card{display:flex;justify-content:space-between;background:#123f3d;border-radius:6px;padding:10px;margin:8px 0;font-size:19px}.card.on{background:#f2b705;color:#10202b;font-weight:700}
 #logo{position:absolute;top:3%;right:2.5%;width:15%}
@@ -32,7 +33,8 @@ label{display:flex;justify-content:space-between;align-items:center;gap:10px;mar
 <div class="row"><span id="bats"></span><span id="bowl"></span><span id="balls"></span></div></div></div>
 <main>
 <div id="msg"></div>
-<div id="login" hidden><label>ইমেইল<input id="em" type="email"></label><label>পাসওয়ার্ড<input id="pw" type="password"></label><button id="in">লগইন</button></div>
+<div id="login" hidden><label>পাসওয়ার্ড<input id="pw" type="password"></label><button id="in">লগইন</button></div>
+<button id="logout" hidden>লগআউট</button>
 <div id="cards"></div>
 <div class="g" id="btns"></div>
 <div id="outs"></div>
@@ -46,6 +48,7 @@ label{display:flex;justify-content:space-between;align-items:center;gap:10px;mar
 // ▼▼ আপনার Firebase config এখানে বসান ▼▼
 const config={apiKey:"AIzaSyBiJsWLOJxVy88HxuMiEtwu_TY0-A-Jbag",authDomain:"cricket-score-b1e7c.firebaseapp.com",projectId:"cricket-score-b1e7c",appId:"1:218402609909:web:d865641264e8b17263c3bc"};
 // ▲▲
+const SCORER='scorer@hmbc.com'; // সবার জন্য একটাই লগইন; পাসওয়ার্ড এখানে লিখবেন না
 const $=i=>document.getElementById(i),screen_=location.search.includes('screen');
 const fresh=()=>({A:'দল ক',B:'দল খ',overs:10,wk:10,inn:1,target:0,r:0,w:0,balls:0,over:[],bat:[{n:'ব্যাটার ১',r:0,b:0},{n:'ব্যাটার ২',r:0,b:0}],s:0,outs:[],bowler:'বোলার',hist:[],ev:'',id:0});
 let S=fresh(),ref,seen=null,timer;
@@ -111,11 +114,13 @@ if(screen_)document.body.className='screen';
 $('link').textContent=$('link').href=location.href.split('?')[0]+'?screen';
 try{S=JSON.parse(localStorage.getItem('match'))||S}catch(e){}
 if(config.apiKey){
+ document.body.classList.add('locked');
  firebase.initializeApp(config);
  ref=firebase.firestore().doc('cricket/live');
  ref.onSnapshot(d=>{if(d.exists){S=JSON.parse(d.data().j);draw()}},()=>$('msg').textContent='ডেটা আনা যাচ্ছে না। rules দেখুন।');
- firebase.auth().onAuthStateChanged(u=>{$('login').hidden=!!u;$('btns').hidden=$('fields').hidden=!u});
- $('in').onclick=()=>firebase.auth().signInWithEmailAndPassword($('em').value,$('pw').value).catch(()=>$('msg').textContent='ইমেইল বা পাসওয়ার্ড ভুল');
+ firebase.auth().onAuthStateChanged(u=>{$('login').hidden=!!u;document.body.classList.toggle('locked',!u);$('btns').hidden=$('fields').parentElement.hidden=!u;$('logout').hidden=!u;$('msg').textContent=''});
+ $('logout').onclick=()=>firebase.auth().signOut();
+ $('in').onclick=()=>firebase.auth().signInWithEmailAndPassword(SCORER,$('pw').value).catch(()=>$('msg').textContent='পাসওয়ার্ড ভুল');
 }else{
  $('msg').textContent='পরীক্ষা মোড: Firebase config না বসালে অন্য ডিভাইসে স্কোর যাবে না।';
  addEventListener('storage',()=>{S=JSON.parse(localStorage.getItem('match'));draw()});
