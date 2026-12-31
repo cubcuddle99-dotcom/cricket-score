@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>মাঠের স্কোরবোর্ড</title>
+<style>
+body{margin:0;background:#0d2b2a;color:#fff;font-family:'Hind Siliguri',sans-serif}
+main{max-width:600px;margin:auto;padding:10px}
+#tv{position:relative;width:100%;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;background:#3f7d3a}
+body.screen{background:transparent}.screen main{display:none}.screen #tv{background:transparent;position:fixed;inset:0;aspect-ratio:auto}
+#bar{position:absolute;left:3%;right:3%;bottom:4%;background:#fff;color:#10202b;font-weight:700;font-size:2.4cqw;border-bottom:.6cqw solid #f2b705}
+.row{display:flex;justify-content:space-between;align-items:center;gap:1cqw}.row>span{padding:.6cqw 1.2cqw;white-space:nowrap}
+#score{background:#f2b705;font-size:3.6cqw}#team{background:#0b5d56;color:#fff}
+#ban{position:absolute;left:0;right:0;top:35%;text-align:center;font-size:10cqw;font-weight:700;background:#b3163f;display:none}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+button,input{font:700 17px inherit;padding:12px 6px;border:0;border-radius:6px;min-width:0}
+button{background:#e8f1ef;color:#10202b}.b{background:#f2b705}.o{background:#b3163f;color:#fff}
+label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0}label input{width:60%}
+#msg{color:#f2b705}
+</style></head><body>
+<div id="tv"><div id="ban"></div><div id="bar">
+<div class="row"><span id="team"></span><span id="score"></span><span id="ov"></span><span id="need"></span></div>
+<div class="row"><span id="bats"></span><span id="bowl"></span><span id="balls"></span></div></div></div>
+<main>
+<div id="msg"></div>
+<div id="login" hidden><label>ইমেইল<input id="em" type="email"></label><label>পাসওয়ার্ড<input id="pw" type="password"></label><button id="in">লগইন</button></div>
+<div class="g" id="btns"></div>
+<details open><summary>নাম ও নিয়ম (যখন খুশি বদলান)</summary><div id="fields"></div></details>
+<p>লাইভ পর্দার লিংক: <a id="link" style="color:#f2b705" target="_blank"></a></p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// ▼▼ আপনার Firebase config এখানে বসান ▼▼
+const config={apiKey:"AIzaSyBiJsWLOJxVy88HxuMiEtwu_TY0-A-Jbag",authDomain:"cricket-score-b1e7c.firebaseapp.com",projectId:"cricket-score-b1e7c",appId:"1:218402609909:web:d865641264e8b17263c3bc"};
+// ▲▲
+const $=i=>document.getElementById(i),screen_=location.search.includes('screen');
+const fresh=()=>({A:'দল ক',B:'দল খ',overs:10,wk:10,inn:1,target:0,r:0,w:0,balls:0,over:[],bat:[{n:'ব্যাটার ১',r:0,b:0},{n:'ব্যাটার ২',r:0,b:0}],s:0,bowler:'বোলার',hist:[],ev:'',id:0});
+let S=fresh(),ref,seen=null,timer;
+const bn=x=>String(x).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+const done=()=>S.balls>=S.overs*6||S.w>=S.wk||(S.inn==2&&S.r>=S.target);
+function draw(){
+ const t=S.inn==1?S.A:S.B;
+ $('team').textContent=t;$('score').textContent=bn(S.r+'/'+S.w);
+ $('ov').textContent=bn(Math.floor(S.balls/6)+'.'+S.balls%6+' / '+S.overs)+' ওভার';
+ let need='';
+ if(S.inn==2){const n=S.target-S.r,l=S.overs*6-S.balls;need=n<=0?S.B+' জয়ী':done()?(n==1?'ম্যাচ টাই':S.A+' জয়ী'):bn(l)+' বলে দরকার '+bn(n)}
+ else if(done())need='ইনিংস শেষ';
+ $('need').textContent=need;
+ $('bats').textContent=S.bat.map((p,i)=>p.n+(i==S.s?'*':'')+' '+bn(p.r)+'('+bn(p.b)+')').join('  |  ');
+ $('bowl').textContent=S.bowler;
+ $('balls').textContent=S.over.map(x=>({W:'আউট',wd:'ওয়াইড',nb:'নো'}[x]||bn(x))).join(' • ');
+ if(seen!==null&&S.id!=seen){clearTimeout(timer);const b={4:'চার!',6:'ছক্কা!',W:'আউট!'}[S.ev];$('ban').textContent=b||'';$('ban').style.display=b?'block':'none';timer=setTimeout(()=>$('ban').style.display='none',2500)}
+ seen=S.id;
+ document.querySelectorAll('[data-f]').forEach(e=>{if(e!==document.activeElement)e.value=get(e.dataset.f)});
+}
+function save(){
+ const j=JSON.stringify(S);
+ try{localStorage.setItem('match',j)}catch(e){}
+ if(ref)ref.set({j}).catch(()=>$('msg').textContent='সেভ হয়নি। লগইন আর নিয়ম (rules) দেখুন।');
+ draw();
+}
+const snap=()=>{S.hist.push(JSON.stringify({...S,hist:[]}));if(S.hist.length>30)S.hist.shift()};
+function ball(k){
+ if(done())return;
+ snap();S.ev=k;S.id=Date.now();
+ if(S.over.filter(x=>x!='wd'&&x!='nb').length==6)S.over=[];
+ S.over.push(k);
+ if(k=='wd'||k=='nb')S.r++;
+ else{
+  const p=S.bat[S.s];p.b++;S.balls++;
+  if(k=='W'){S.w++;S.bat[S.s]={n:'নতুন ব্যাটার',r:0,b:0}}
+  else{p.r+=+k;S.r+=+k;if(+k%2)S.s^=1}
+  if(S.balls%6==0)S.s^=1;
+ }
+ save();
+}
+function action(k){
+ if(k=='undo'){const h=S.hist.pop();if(!h)return;S={...JSON.parse(h),hist:S.hist,ev:'',id:Date.now()}}
+ else if(k=='swap'){snap();S.s^=1}
+ else if(k=='inn'){if(S.inn==2||!confirm('দ্বিতীয় ইনিংস শুরু করবেন?'))return;snap();const f=fresh();Object.assign(S,{inn:2,target:S.r+1,r:0,w:0,balls:0,over:[],bat:f.bat,s:0,bowler:f.bowler,ev:''})}
+ else if(k=='new'){if(!confirm('নতুন ম্যাচ? এই স্কোর মুছে যাবে।'))return;S={...fresh(),A:S.A,B:S.B,overs:S.overs,wk:S.wk,id:Date.now()}}
+ else return ball(k);
+ save();
+}
+[['0','০'],['1','১'],['2','২'],['3','৩'],['4','চার','b'],['5','৫'],['6','ছক্কা','b'],['W','আউট','o'],['wd','ওয়াইড'],['nb','নো বল'],['swap','স্ট্রাইক বদল'],['undo','ভুল ঠিক'],['inn','২য় ইনিংস'],['new','নতুন ম্যাচ']].forEach(([k,l,c])=>{
+ const e=document.createElement('button');e.textContent=l;e.className=c||'';if(k=='inn'||k=='new')e.style.gridColumn='span 2';e.onclick=()=>action(k);$('btns').append(e)});
+const get=f=>f=='b0'?S.bat[0].n:f=='b1'?S.bat[1].n:S[f];
+[['A','প্রথমে ব্যাট করা দল'],['B','দ্বিতীয় দল'],['overs','কত ওভার'],['wk','কত উইকেটে অলআউট'],['b0','ব্যাটার ১'],['b1','ব্যাটার ২'],['bowler','বোলার']].forEach(([f,l])=>{
+ const w=document.createElement('label'),e=document.createElement('input');w.append(l,e);e.dataset.f=f;
+ if(f=='overs'||f=='wk'){e.type='number';e.min=1}
+ e.onchange=()=>{const v=e.value.trim();if(!v)return draw();if(f[0]=='b'&&f.length==2)S.bat[f[1]].n=v;else S[f]=e.type=='number'?Math.max(1,parseInt(v)||1):v;S.ev='';save()};
+ $('fields').append(w)});
+if(screen_)document.body.className='screen';
+$('link').textContent=$('link').href=location.href.split('?')[0]+'?screen';
+try{S=JSON.parse(localStorage.getItem('match'))||S}catch(e){}
+if(config.apiKey){
+ firebase.initializeApp(config);
+ ref=firebase.firestore().doc('cricket/live');
+ ref.onSnapshot(d=>{if(d.exists){S=JSON.parse(d.data().j);draw()}},()=>$('msg').textContent='ডেটা আনা যাচ্ছে না। rules দেখুন।');
+ firebase.auth().onAuthStateChanged(u=>{$('login').hidden=!!u;$('btns').hidden=$('fields').hidden=!u});
+ $('in').onclick=()=>firebase.auth().signInWithEmailAndPassword($('em').value,$('pw').value).catch(()=>$('msg').textContent='ইমেইল বা পাসওয়ার্ড ভুল');
+}else{
+ $('msg').textContent='পরীক্ষা মোড: Firebase config না বসালে অন্য ডিভাইসে স্কোর যাবে না।';
+ addEventListener('storage',()=>{S=JSON.parse(localStorage.getItem('match'));draw()});
+}
+draw();
+</script></body></html>
