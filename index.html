@@ -15,6 +15,8 @@ button,input{font:700 17px inherit;padding:12px 6px;border:0;border-radius:6px;m
 button{background:#e8f1ef;color:#10202b}.b{background:#f2b705}.o{background:#b3163f;color:#fff}
 label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0}label input{width:60%}
 #msg{color:#f2b705}
+#bats b{display:inline-block;padding:0 1cqw;margin-right:1cqw;font-size:3cqw;background:#e8f1ef}#bats b.on{background:#f2b705}
+.card{display:flex;justify-content:space-between;background:#123f3d;border-radius:6px;padding:10px;margin:8px 0;font-size:19px}.card.on{background:#f2b705;color:#10202b;font-weight:700}
 </style></head><body>
 <div id="tv"><div id="ban"></div><div id="bar">
 <div class="row"><span id="team"></span><span id="score"></span><span id="ov"></span><span id="need"></span></div>
@@ -22,7 +24,9 @@ label{display:flex;justify-content:space-between;align-items:center;gap:10px;mar
 <main>
 <div id="msg"></div>
 <div id="login" hidden><label>ইমেইল<input id="em" type="email"></label><label>পাসওয়ার্ড<input id="pw" type="password"></label><button id="in">লগইন</button></div>
+<div id="cards"></div>
 <div class="g" id="btns"></div>
+<div id="outs"></div>
 <details open><summary>নাম ও নিয়ম (যখন খুশি বদলান)</summary><div id="fields"></div></details>
 <p>লাইভ পর্দার লিংক: <a id="link" style="color:#f2b705" target="_blank"></a></p>
 </main>
@@ -34,7 +38,7 @@ label{display:flex;justify-content:space-between;align-items:center;gap:10px;mar
 const config={apiKey:"AIzaSyBiJsWLOJxVy88HxuMiEtwu_TY0-A-Jbag",authDomain:"cricket-score-b1e7c.firebaseapp.com",projectId:"cricket-score-b1e7c",appId:"1:218402609909:web:d865641264e8b17263c3bc"};
 // ▲▲
 const $=i=>document.getElementById(i),screen_=location.search.includes('screen');
-const fresh=()=>({A:'দল ক',B:'দল খ',overs:10,wk:10,inn:1,target:0,r:0,w:0,balls:0,over:[],bat:[{n:'ব্যাটার ১',r:0,b:0},{n:'ব্যাটার ২',r:0,b:0}],s:0,bowler:'বোলার',hist:[],ev:'',id:0});
+const fresh=()=>({A:'দল ক',B:'দল খ',overs:10,wk:10,inn:1,target:0,r:0,w:0,balls:0,over:[],bat:[{n:'ব্যাটার ১',r:0,b:0},{n:'ব্যাটার ২',r:0,b:0}],s:0,outs:[],bowler:'বোলার',hist:[],ev:'',id:0});
 let S=fresh(),ref,seen=null,timer;
 const bn=x=>String(x).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
 const done=()=>S.balls>=S.overs*6||S.w>=S.wk||(S.inn==2&&S.r>=S.target);
@@ -46,7 +50,11 @@ function draw(){
  if(S.inn==2){const n=S.target-S.r,l=S.overs*6-S.balls;need=n<=0?S.B+' জয়ী':done()?(n==1?'ম্যাচ টাই':S.A+' জয়ী'):bn(l)+' বলে দরকার '+bn(n)}
  else if(done())need='ইনিংস শেষ';
  $('need').textContent=need;
- $('bats').textContent=S.bat.map((p,i)=>p.n+(i==S.s?'*':'')+' '+bn(p.r)+'('+bn(p.b)+')').join('  |  ');
+ const line=p=>bn(p.r)+' রান ('+bn(p.b)+' বল)';
+ const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
+ $('bats').replaceChildren(...S.bat.map((p,i)=>el('b',p.n+(i==S.s?' ▶':'')+' '+bn(p.r)+'('+bn(p.b)+')',i==S.s?'on':'')));
+ $('cards').replaceChildren(...S.bat.map((p,i)=>{const c=el('div','',i==S.s?'card on':'card');c.append(el('span',p.n+(i==S.s?' (স্ট্রাইকে)':'')),el('span',line(p)));return c}));
+ $('outs').replaceChildren(...(S.outs||[]).map(p=>{const c=el('div','','card');c.append(el('span',p.n+' (আউট)'),el('span',line(p)));return c}));
  $('bowl').textContent=S.bowler;
  $('balls').textContent=S.over.map(x=>({W:'আউট',wd:'ওয়াইড',nb:'নো'}[x]||bn(x))).join(' • ');
  if(seen!==null&&S.id!=seen){clearTimeout(timer);const b={4:'চার!',6:'ছক্কা!',W:'আউট!'}[S.ev];$('ban').textContent=b||'';$('ban').style.display=b?'block':'none';timer=setTimeout(()=>$('ban').style.display='none',2500)}
@@ -68,7 +76,7 @@ function ball(k){
  if(k=='wd'||k=='nb')S.r++;
  else{
   const p=S.bat[S.s];p.b++;S.balls++;
-  if(k=='W'){S.w++;S.bat[S.s]={n:'নতুন ব্যাটার',r:0,b:0}}
+  if(k=='W'){S.w++;S.outs=(S.outs||[]).concat({...p});S.bat[S.s]={n:'নতুন ব্যাটার',r:0,b:0}}
   else{p.r+=+k;S.r+=+k;if(+k%2)S.s^=1}
   if(S.balls%6==0)S.s^=1;
  }
@@ -77,7 +85,7 @@ function ball(k){
 function action(k){
  if(k=='undo'){const h=S.hist.pop();if(!h)return;S={...JSON.parse(h),hist:S.hist,ev:'',id:Date.now()}}
  else if(k=='swap'){snap();S.s^=1}
- else if(k=='inn'){if(S.inn==2||!confirm('দ্বিতীয় ইনিংস শুরু করবেন?'))return;snap();const f=fresh();Object.assign(S,{inn:2,target:S.r+1,r:0,w:0,balls:0,over:[],bat:f.bat,s:0,bowler:f.bowler,ev:''})}
+ else if(k=='inn'){if(S.inn==2||!confirm('দ্বিতীয় ইনিংস শুরু করবেন?'))return;snap();const f=fresh();Object.assign(S,{inn:2,target:S.r+1,r:0,w:0,balls:0,over:[],bat:f.bat,outs:[],s:0,bowler:f.bowler,ev:''})}
  else if(k=='new'){if(!confirm('নতুন ম্যাচ? এই স্কোর মুছে যাবে।'))return;S={...fresh(),A:S.A,B:S.B,overs:S.overs,wk:S.wk,id:Date.now()}}
  else return ball(k);
  save();
